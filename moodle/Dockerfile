@@ -13,6 +13,8 @@
 # =============================================================================
 
 ARG PHP_VERSION=7.4
+ARG MOODLE_COMPOSER_IMAGE=php:${PHP_VERSION}-apache
+FROM ${MOODLE_COMPOSER_IMAGE} AS composer-source
 FROM php:${PHP_VERSION}-apache
 
 ARG MOODLE_BRANCH=MOODLE_38_STABLE
@@ -22,6 +24,19 @@ ENV MOODLE_BRANCH=${MOODLE_BRANCH}
 LABEL org.opencontainers.image.description="Moodle LMS on PHP ${PHP_VERSION} + Apache2"
 
 # ── System packages ───────────────────────────────────────────────────────────
+# PHP 7.4's final official image is based on Debian 11 (Bullseye), which is
+# end-of-life and has moved off the normal Debian mirrors. Keep newer PHP
+# images on their normal repositories, but use the frozen archive for 7.4.
+RUN . /etc/os-release && \
+    if [ "$VERSION_CODENAME" = "bullseye" ]; then \
+        printf '%s\n' \
+            'deb http://archive.debian.org/debian bullseye main' \
+            'deb http://archive.debian.org/debian-security bullseye-security main' \
+            > /etc/apt/sources.list; \
+        printf 'Acquire::Check-Valid-Until "false";\n' \
+            > /etc/apt/apt.conf.d/99archive; \
+    fi
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     cron \
     git \
@@ -36,9 +51,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libssl-dev \
     libxml2-dev \
     libzip-dev \
+    locales \
     netcat-openbsd \
     unzip \
     zip \
+    && localedef -i en_AU -f UTF-8 en_AU.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 
 # ── PHP extensions ────────────────────────────────────────────────────────────
@@ -103,6 +120,14 @@ RUN { \
 # The entrypoint's git-clone step is skipped because config-dist.php is present.
 ARG MOODLE_SRC=moodlefiles/moodle38
 COPY ${MOODLE_SRC}/ /var/www/html/
+ARG MOODLE_PHPUNIT=false
+ENV MOODLE_PHPUNIT=${MOODLE_PHPUNIT}
+RUN --mount=type=bind,from=composer-source,source=/usr/bin,target=/mnt/composer-bin \
+    if [ "${MOODLE_PHPUNIT}" = "true" ]; then \
+        cd /var/www/html && test -f composer.lock && \
+        COMPOSER_ALLOW_SUPERUSER=1 php /mnt/composer-bin/composer install --no-interaction --prefer-dist; \
+    fi
+
 RUN rm -f /var/www/html/config.php \
     && chown -R www-data:www-data /var/www/html \
     && find /var/www/html -type d -exec chmod 755 {} + \
@@ -119,6 +144,7 @@ VOLUME ["/var/www/moodledata", "/var/www/moodle_config"]
 
 # ── Entrypoint ────────────────────────────────────────────────────────────────
 COPY moodle/entrypoint.sh /usr/local/bin/entrypoint.sh
+COPY moodle/phpunit-config.php /usr/local/lib/moodle/phpunit-config.php
 # Strip Windows CR characters so the script runs correctly on Linux
 RUN sed -i 's/\r$//' /usr/local/bin/entrypoint.sh \
     && chmod +x /usr/local/bin/entrypoint.sh

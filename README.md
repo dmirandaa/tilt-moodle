@@ -218,6 +218,44 @@ tilt trigger moodle52
 - pgAdmin: http://localhost:8082
 - MySQL: localhost:3306
 - PostgreSQL: localhost:5432
+
+## Moodle 4.5 PHPUnit
+
+With the default MySQL backend (`MOODLE_DB_TYPE=mysqli`), start Tilt and
+trigger Moodle 4.5:
+
+```bash
+tilt trigger moodle45
+tilt wait --for=condition=Ready uiresource/moodle45 --timeout=15m
+```
+
+Tilt installs the locked Composer development dependencies when building the
+image and provisions the `moodle45_phpunit` database on fresh or existing
+MySQL volumes. Before starting Apache, Moodle uses the `phpu45_` prefix,
+initializes the isolated test environment as needed, and generates
+`phpunit.xml`. Test files persist under
+`/var/www/moodle_config/phpunit45data`. Moodle can recreate the test schema
+when the installed code changes.
+
+Check that PHPUnit can load its configuration:
+
+```bash
+kubectl -n moodle exec deploy/moodle45 -- runuser -u www-data -- \
+  php /var/www/html/vendor/bin/phpunit --configuration /var/www/html/phpunit.xml --list-suites
+```
+
+If the `baseunasus` theme is present, run a focused test with:
+
+```bash
+kubectl -n moodle exec deploy/moodle45 -- su -s /bin/sh www-data -c \
+  'cd /var/www/html && php vendor/bin/phpunit theme/baseunasus/tests/locallib_util_test.php'
+```
+
+Plugin checkouts outside `moodlefiles/moodle45` are separate from the running
+site. Deploy the intended plugin changes to the Moodle source tree before
+testing them. This setup is specific to MySQL; other database backends require
+their own isolated test database and permissions.
+
 - Redis: localhost:6379
 
 Ports above are defaults from `.env.example`.

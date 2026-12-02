@@ -20,6 +20,10 @@ data:
         CHARACTER SET utf8mb4
         COLLATE utf8mb4_unicode_ci;
 
+    CREATE DATABASE IF NOT EXISTS moodle45_phpunit
+        CHARACTER SET utf8mb4
+        COLLATE utf8mb4_unicode_ci;
+
     CREATE DATABASE IF NOT EXISTS moodle52
         CHARACTER SET utf8mb4
         COLLATE utf8mb4_unicode_ci;
@@ -27,6 +31,7 @@ data:
     -- Grant the shared Moodle DB user access to all databases.
     GRANT ALL PRIVILEGES ON moodle38.* TO 'moodle'@'%';
     GRANT ALL PRIVILEGES ON moodle45.* TO 'moodle'@'%';
+    GRANT ALL PRIVILEGES ON moodle45_phpunit.* TO 'moodle'@'%';
     GRANT ALL PRIVILEGES ON moodle52.* TO 'moodle'@'%';
 
     FLUSH PRIVILEGES;

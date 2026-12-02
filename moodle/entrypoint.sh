@@ -240,6 +240,26 @@ if [ "${REDIS_ENABLED}" = "true" ]; then
     inject_redis_session "${MOODLE_CONFIG_LINK}"
 fi
 
+PHPUNIT_CONFIG_LINE="require '/usr/local/lib/moodle/phpunit-config.php';"
+if [ "${MOODLE_PHPUNIT:-false}" = "true" ] && [ "${DB_TYPE}" = "mysqli" ]; then
+    if ! grep -Fxq "${PHPUNIT_CONFIG_LINE}" "${MOODLE_CONFIG_LINK}"; then
+        phpunit_config_tmp=$(mktemp)
+        if ! awk -v include="${PHPUNIT_CONFIG_LINE}" '
+            !inserted && /^[[:space:]]*require(_once)?[[:space:](].*lib\/setup\.php/ {
+                print include
+                inserted=1
+            }
+            { print }
+            END { if (!inserted) exit 1 }
+        ' "${MOODLE_CONFIG_LINK}" > "${phpunit_config_tmp}"; then
+            rm -f "${phpunit_config_tmp}"
+            echo "[moodle] Cannot find lib/setup.php in config.php for PHPUnit." >&2
+            exit 1
+        fi
+        mv "${phpunit_config_tmp}" "${MOODLE_CONFIG_LINK}"
+    fi
+fi
+
 # ── Persist final config.php to volume ───────────────────────────────────────
 # This is the single, definitive write. It captures the installer-generated
 # config PLUS any runtime injections (session cookie, redis) in one step.
@@ -278,6 +298,29 @@ echo "[moodle] ✓ Permissions set"
 echo "[moodle] ✓✓✓ Config persisted successfully to volume! ✓✓✓"
 
 echo "[moodle] entrypoint: config handling complete, continuing startup."
+
+if [ "${MOODLE_PHPUNIT:-false}" = "true" ] && [ "${DB_TYPE}" = "mysqli" ]; then
+    echo "[moodle] Preparing the Moodle 4.5 PHPUnit environment..."
+    # Mirror Moodle's init.php flow using util.php so startup uses the
+    # Composer dependencies from the image and checks buildconfig's status.
+    phpunit_util() {
+        runuser -u www-data -- php "${MOODLE_DIR}/admin/tool/phpunit/cli/util.php" "$@"
+    }
+
+    phpunit_status=0
+    phpunit_util --diag || phpunit_status=$?
+    case "${phpunit_status}" in
+        0) ;;
+        140) phpunit_util --install ;;
+        141)
+            phpunit_util --drop
+            phpunit_util --install
+            ;;
+        *) exit "${phpunit_status}" ;;
+    esac
+    phpunit_util --buildconfig
+    echo "[moodle] PHPUnit is ready."
+fi
 
 # ── Moodle cron (task scheduler) ──────────────────────────────────────────────
 if [ ! -f /etc/cron.d/moodle ]; then

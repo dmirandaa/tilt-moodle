@@ -87,7 +87,7 @@ k8s_yaml([
 # =============================================================================
 
 # Helper function to build Moodle images for each version
-def build_moodle_image(version, php_version, moodle_branch):
+def build_moodle_image(version, php_version, moodle_branch, phpunit=False):
     """Build Moodle Docker image for a specific version.
 
     The Moodle source is baked into the image from moodlefiles/moodle<version>
@@ -100,23 +100,28 @@ def build_moodle_image(version, php_version, moodle_branch):
     to just this version's source plus the shared moodle/ build assets.
     """
     src = 'moodlefiles/moodle%s' % version
+    rebuild_paths = ['moodle']
+    ignored_paths = []
+    build_args = {
+        'PHP_VERSION': php_version,
+        'MOODLE_BRANCH': moodle_branch,
+        'MOODLE_SRC': src,
+    }
+    if phpunit:
+        rebuild_paths += [src + '/composer.json', src + '/composer.lock']
+        ignored_paths = [src + '/vendor', src + '/phpunit.xml', src + '/config.php']
+        build_args['MOODLE_PHPUNIT'] = 'true'
+        build_args['MOODLE_COMPOSER_IMAGE'] = 'composer:2'
     docker_build(
         'tilt-moodle:moodle%s' % version,
         '.',
         dockerfile='moodle/Dockerfile',
-        build_args={
-            'PHP_VERSION': php_version,
-            'MOODLE_BRANCH': moodle_branch,
-            'MOODLE_SRC': src,
-        },
+        build_args=build_args,
         only=['moodle', src],
+        ignore=ignored_paths,
         live_update=[
             # Editing build assets can't be hot-synced — force a full rebuild.
-            fall_back_on([
-                'moodle/Dockerfile',
-                'moodle/entrypoint.sh',
-                'moodle/apache-moodle.conf',
-            ]),
+            fall_back_on(rebuild_paths),
             # Sync source edits straight into the running container.
             sync(src, '/var/www/html'),
             # Restore ownership on the freshly-synced files.
@@ -134,6 +139,7 @@ build_moodle_image(
     '45',
     env_or_default('MOODLE45_PHP_VERSION', '8.2'),
     env_or_default('MOODLE45_BRANCH', 'MOODLE_405_STABLE'),
+    phpunit=True,
 )
 build_moodle_image(
     '52',
@@ -196,10 +202,21 @@ k8s_resource(
 )
 
 # ── Moodle 4.5 (on-demand, manual trigger) ──────────────────────────────────
+moodle45_deps = ['mysql', 'postgres', 'redis', 'localhost-tls']
+if str(env_or_default('MOODLE_DB_TYPE', 'mysqli')).strip() == 'mysqli':
+    local_resource(
+        'moodle45-phpunit-db',
+        cmd='bash ./scripts/setup-moodle45-phpunit-db.sh',
+        deps=['scripts/setup-moodle45-phpunit-db.sh'],
+        resource_deps=['mysql'],
+        labels=['moodle'],
+    )
+    moodle45_deps.append('moodle45-phpunit-db')
+
 k8s_resource(
     'moodle45',
     labels=['moodle'],
-    resource_deps=['mysql', 'postgres', 'redis', 'localhost-tls'],
+    resource_deps=moodle45_deps,
     auto_init=False,
     trigger_mode=TRIGGER_MODE_MANUAL,
     port_forwards=['%s:80' % moodle45_http_port, '%s:443' % moodle45_https_port],
