@@ -244,13 +244,6 @@ kubectl -n moodle exec deploy/moodle45 -- runuser -u www-data -- \
   php /var/www/html/vendor/bin/phpunit --configuration /var/www/html/phpunit.xml --list-suites
 ```
 
-If the `baseunasus` theme is present, run a focused test with:
-
-```bash
-kubectl -n moodle exec deploy/moodle45 -- su -s /bin/sh www-data -c \
-  'cd /var/www/html && php vendor/bin/phpunit theme/baseunasus/tests/locallib_util_test.php'
-```
-
 Plugin checkouts outside `moodlefiles/moodle45` are separate from the running
 site. Deploy the intended plugin changes to the Moodle source tree before
 testing them. This setup is specific to MySQL; other database backends require
