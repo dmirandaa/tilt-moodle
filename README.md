@@ -300,6 +300,23 @@ Use Tilt UI local resources:
 - `reset-postgres-moodle52-db`
 - `reset-postgres-all-moodle-dbs`
 
+## Remove a Moodle Instance's File Volumes
+
+Trigger the command for the instance you want to reset:
+
+```bash
+tilt trigger remove-moodle38-volumes
+tilt trigger remove-moodle45-volumes
+tilt trigger remove-moodle52-volumes
+```
+
+Each command stops that instance, moves its data and config directories to a
+backup under `/mnt/moodle-volumes` on Minikube, and creates empty directories
+for the existing volume claims. Tilt logs the backup path. The database stays
+in place. For a fresh install, reset that instance's database for your backend
+before triggering Moodle again. To recover the previous site, keep the instance
+stopped and restore both backed-up directories to their original paths.
+
 ## TLS and Browser Trust
 
 HTTPS certificates are provided by mkcert and mounted into Moodle pods through secret `moodle-localhost-tls`.

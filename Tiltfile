@@ -302,6 +302,16 @@ local_resource(
     trigger_mode=TRIGGER_MODE_MANUAL,
 )
 
+for instance in ['moodle38', 'moodle45', 'moodle52']:
+    local_resource(
+        'remove-%s-volumes' % instance,
+        cmd='bash ./scripts/remove-moodle-volumes.sh %s' % instance,
+        deps=['scripts/remove-moodle-volumes.sh'],
+        labels=['volume-reset'],
+        auto_init=False,
+        trigger_mode=TRIGGER_MODE_MANUAL,
+    )
+
 local_resource(
     'reset-mysql-moodle38-db',
     cmd=mysql_reset_cmd('moodle38'),
